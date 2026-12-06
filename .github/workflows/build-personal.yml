@@ -2,9 +2,10 @@ name: 构建 md / mf 个人精简版固件
 
 # 仅手动触发。个人特定版本：
 #   - QModem 全功能（锁定 v3.2.0，用户要求 3.2 或以下）
-#   - OpenClash 仅插件、不带内核（内核由用户在插件内自行下载）
+#   - Prism 智能分流（默认不自启，核心由用户在插件内自行下载）
+#   - PassWall（Xray 单核心，默认不自启）
 #   - USB 4G/5G 驱动
-#   - 不含任何主题（官方 bootstrap）、Passwall、EIP93/BBR/RPS/代理调优等
+#   - 不含任何主题（官方 bootstrap）、EIP93/BBR/RPS/代理调优等（PassWall/Prism 均保留但默认不自启）
 on:
   workflow_dispatch:
 
@@ -142,4 +143,4 @@ jobs:
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "个人版精简固件 $(date +%Y%m%d-%H%M)" \
-            --notes "机型：xg-040g-md (airoha/an7581) / xg-040g-mf (airoha/an7583)；个人精简版：QModem 全功能 v3.2.0（主界面/新版界面/短信转发/监控/多WAN/TTL）+ OpenClash（内置 Mihomo aarch64 核心）+ PassWall2（Xray 单核心 + nftables 透明代理）+ USB 4G/5G 驱动 + PON 基础栈 + luci-app-airoha-npu（NPU 监控/CPU 频率控制/PLL 超频 500-1600MHz，1400MHz 以上为超频档注意稳定性）+ Argon 主题（默认）+ 调优三件套（BBR/RPS 多核分发/代理调优/DNS 缓存）+ htop；固件批次 P26。" || true
+            --notes "机型：xg-040g-md (airoha/an7581) / xg-040g-mf (airoha/an7583)；个人精简版：QModem 全功能 v3.2.0（主界面/新版界面/短信转发/监控/多WAN/TTL）+ Prism（智能分流，默认不自启，需自行下载核心）+ PassWall（Xray 单核心 + nftables 透明代理，默认不自启）+ USB 4G/5G 驱动 + PON 基础栈 + luci-app-airoha-npu（NPU 监控/CPU 频率控制/PLL 超频 500-1600MHz，1400MHz 以上为超频档注意稳定性）+ Argon 主题（默认）+ 调优三件套（BBR/RPS 多核分发/代理调优/DNS 缓存）+ htop；固件批次 P26。" || true
