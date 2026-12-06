@@ -1,13 +1,20 @@
 name: 构建 md / mf 个人精简版固件
 
-# 仅手动触发。个人特定版本：
+# 个人特定版本：
 #   - QModem 全功能（锁定 v3.2.0，用户要求 3.2 或以下）
 #   - Prism 智能分流（默认不自启，核心由用户在插件内自行下载）
 #   - PassWall（Xray 单核心，默认不自启）
 #   - USB 4G/5G 驱动
 #   - 不含任何主题（官方 bootstrap）、EIP93/BBR/RPS/代理调优等（PassWall/Prism 均保留但默认不自启）
+# 触发方式（二选一）：
+#   1) 手动：Actions 页面点 Run workflow
+#   2) 自动：向 main 推送 BUILD_TRIGGER 文件变更（供脚本/API 侧无法直接 dispatch 时触发）
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'BUILD_TRIGGER'
 
 permissions:
   contents: write

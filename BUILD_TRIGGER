@@ -1,0 +1,6 @@
+# 该文件用于触发 md/mf 个人版 P26 固件编译。
+# 向 main 分支推送本文件的任何变更，都会触发
+# .github/workflows/build-personal.yml（按路径过滤）。
+# 手动触发仍可在 Actions 页面点 Run workflow。
+triggered-at: 2026-12-06T04:15:00Z
+reason: P26 首次引入 Prism（默认不自启）、移除 OpenClash，验证编译与 Release
