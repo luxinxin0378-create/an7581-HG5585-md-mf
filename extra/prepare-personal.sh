@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 个人精简版（xg-040g-md / xg-040g-mf）云端构建准备：
-# 全新克隆 pbs05/ponwrt；只装 QModem 全功能(v3.2.0) + Prism(默认不自启)
-# + PassWall(Xray 核心+nftables 透明代理，默认不自启) + USB 4G/5G 驱动 + PON 基础栈
+# 全新克隆 pbs05/ponwrt；只装 QModem 全功能(v3.2.0) + OpenClash(不带内核)
+# + PassWall(Xray 核心+nftables 透明代理) + USB 4G/5G 驱动 + PON 基础栈
 # + 调优三件套；不含其他主题与 Passwall。
 # 由 .github/workflows/build-personal.yml 调用，运行在 GitHub-hosted runner 上。
 set -euo pipefail
@@ -81,83 +81,6 @@ PW_MK="$SRC/feeds/passwall/luci-app-passwall/Makefile"
 grep -q "INCLUDE_Xray" "$PW_MK" || { echo "::error::passwall Makefile 无 INCLUDE_Xray 选项，上游结构已变"; exit 1; }
 grep -q "INCLUDE_SingBox" "$PW_MK" || { echo "::error::passwall Makefile 无 INCLUDE_SingBox 选项，上游结构已变"; exit 1; }
 echo "PassWall feed 就绪（INCLUDE 开关模式，内核裁剪由 seed-personal.config 完成）"
-endg
-
-# ---------------------------------------------------------------
-# 2.4-bis) Prism 智能分流（ZTEWRT 同源最新修复版 v2.0.0-r4）
-#          Prism 是 ZTE 私有包，不在任何公开 feed；这里从 fxfall/ZWRT
-#          把 luci-app-prism 拷入 package/。其 Makefile 依赖使用
-#          +TARGET_zte:kmod-npu-tun / +!TARGET_zte:kmod-tun 条件写法，
-#          在 Airoha(an7581/an7583) 上自动走 kmod-tun 普通 TUN + nft tproxy。
-#          同时施加 ZTEWRT Build 30 的两处修复（幂等：若上游已自带修复则自动跳过）：
-#            - stop 死循环（prism-ctl 8 处无界 ip rule del）
-#            - 高 CPU（上游 issue #79，BusyBox ash 多位 FD 探测卡死）
-#          包内 /etc/config/prism 默认 enabled='0'，编入不自启。
-# ---------------------------------------------------------------
-group "引入 Prism（含高 CPU + stop 死循环修复）"
-PRISM_DIR="$SRC/package/luci-app-prism"
-rm -rf /tmp/prism-src "$PRISM_DIR"
-git clone --depth 1 https://github.com/fxfall/ZWRT.git /tmp/prism-src || {
-  echo "::error::fxfall/ZWRT 克隆失败（Prism 来源）"; exit 1; }
-[ -f /tmp/prism-src/package/fxfall/luci-app-prism/Makefile ] || {
-  echo "::error::ZWRT 中未找到 luci-app-prism/Makefile"; exit 1; }
-mkdir -p "$SRC/package"
-cp -a /tmp/prism-src/package/fxfall/luci-app-prism "$PRISM_DIR"
-rm -rf /tmp/prism-src
-grep -q 'PKG_NAME:=luci-app-prism' "$PRISM_DIR/Makefile" || {
-  echo "::error::Prism 源码不完整"; exit 1; }
-echo "Prism 源码拷入就绪"
-
-# 修复 1：prism-ctl 的无界 while 循环改为有界（最多 64 次）
-CTL="$PRISM_DIR/root/usr/libexec/prism/prism-ctl"
-python3 - "$CTL" <<'PYEOF'
-import re, sys
-p = sys.argv[1]
-s = open(p).read()
-if '_prism_del_n' in s:
-    print('[prism-stopfix] 已打过补丁，跳过'); sys.exit(0)
-pat = re.compile(r'while (ip(?: -6)? rule del pref "\$[A-Z_]+") 2>/dev/null; do :; done')
-def repl(m):
-    return ('_prism_del_n=0; while [ "$_prism_del_n" -lt 64 ] && '
-            + m.group(1) + ' 2>/dev/null; '
-            'do _prism_del_n=$((_prism_del_n + 1)); done')
-s2, n = pat.subn(repl, s)
-if n == 0:
-    print('[prism-stopfix] 上游已无旧式无界循环（已修复），跳过')
-    sys.exit(0)
-open(p, 'w').write(s2)
-print('[prism-stopfix] 修补 %d 处无界循环' % n)
-PYEOF
-sh -n "$CTL" || { echo "::error::Prism stopfix 后语法错误"; exit 1; }
-
-# 修复 2：三处 BusyBox ash 多位 FD 探测卡死（去 2>/dev/null，即 issue #79）
-python3 - "$PRISM_DIR" <<'PYEOF'
-import os, sys
-base = sys.argv[1]
-files = [
-    base + '/root/etc/init.d/prism',
-    base + '/root/etc/hotplug.d/net/95-prism',
-    base + '/root/usr/libexec/prism/fw4-include.sh',
-]
-old = 'printf ok 10>&- 2>/dev/null || true'
-new = 'printf ok 10>&- || true'
-total = 0
-for f in files:
-    if not os.path.isfile(f):
-        print('[prism-cpufix] 跳过不存在: %s' % f); continue
-    t = open(f).read()
-    if old not in t:
-        print('[prism-cpufix] 已修补或无目标: %s' % f); continue
-    n = t.count(old)
-    open(f, 'w').write(t.replace(old, new))
-    total += n
-    print('[prism-cpufix] 修补 %d 处: %s' % (n, f))
-print('[prism-cpufix] 共修补 %d 处（0 表示上游已修复，无需补丁）' % total)
-PYEOF
-for f in "$PRISM_DIR"/root/etc/init.d/prism          "$PRISM_DIR"/root/etc/hotplug.d/net/95-prism          "$PRISM_DIR"/root/usr/libexec/prism/fw4-include.sh; do
-  [ -f "$f" ] && sh -n "$f" || true
-done
-echo "Prism 就绪（默认 enabled=0，不自启）"
 endg
 
 # ---------------------------------------------------------------
@@ -1012,7 +935,7 @@ endg
 # 6) 严格校验：个人精简版正反向双向校验
 # ---------------------------------------------------------------
 group "校验个人精简版包集合"
-# 正向：必须全部入选（QModem 全家 + Prism/PassWall + USB 驱动 + PON 基础 + 中文
+# 正向：必须全部入选（QModem 全家 + OpenClash + USB 驱动 + PON 基础 + 中文
 #       + NPU/超频界面 + 短信转发）
 for p in luci-app-onu luci-app-pon-status airoha-ponctl airoha-pond airoha-pon-debug \
          qmodem qfirehose \
@@ -1020,7 +943,7 @@ for p in luci-app-onu luci-app-pon-status airoha-ponctl airoha-pond airoha-pon-d
          luci-app-qmodem-ttlfw4 \
          sms-forwarder-next \
          luci-app-airoha-npu \
-         luci-app-prism luci-app-passwall luci-i18n-base-zh-cn luci-theme-argon \
+         luci-app-openclash luci-app-passwall luci-i18n-base-zh-cn luci-theme-argon \
          xray-core \
          zoneinfo-core zoneinfo-asia \
          luci-app-librespeed librespeed-go \
@@ -1061,7 +984,7 @@ done
 #   PassWall 内核按用户要求只内置 Xray，SingBox 必须不在）
 for p in luci-theme-mac luci-theme-aurora luci-app-aurora-config luci-theme-vantage \
          luci-app-vantage luci-app-passwall2 luci-app-ssr-plus \
-         tailscale luci-app-tailscale luci-app-openclash \
+         tailscale luci-app-tailscale \
          luci-app-qmodem luci-app-qmodem-sms luci-app-qmodem-mwan \
          luci-app-qmodem-ttl sms-forwarder sing-box; do
   if grep -q "^CONFIG_PACKAGE_${p}=y$" .config; then
@@ -1074,5 +997,5 @@ if ! grep -q "^CONFIG_LUCI_LANG_zh_Hans=y$" .config; then
   echo "::error::缺少 CONFIG_LUCI_LANG_zh_Hans，中文翻译包不会生效"
   exit 1
 fi
-echo "个人精简版包校验通过（QModem 全功能 v3.2.0 + 短信转发 + Prism 默认不自启 + PassWall 内置 Xray 内核默认不自启 + ddnsto + USB 驱动 + NPU/超频 + 插件全家桶）"
+echo "个人精简版包校验通过（QModem 全功能 v3.2.0 + 短信转发 + OpenClash 无内核 + PassWall 内置 Xray 内核 + ddnsto + USB 驱动 + NPU/超频 + 插件全家桶）"
 endg
