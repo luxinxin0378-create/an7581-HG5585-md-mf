@@ -12,6 +12,7 @@
 #   - <月>-<日> 构建当天日期，北京时间 Asia/Shanghai，两位补零
 #
 # 2026-12-09：ccache 已改为滚动缓存（restore/save 分离），用此 push 触发一次构建验证加速效果
+# 2026-12-09：修复 ddnsto 下载（海外 runner 偶发失败）+ 缓存保存 bug，用此 push 重跑验证
 #
 # 用法：source 本文件后调用 firmware_basename <机型> <REVISION 文件路径>
 firmware_basename() {
