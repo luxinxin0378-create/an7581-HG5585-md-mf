@@ -105,7 +105,7 @@ jobs:
 
       # 只让一个机型保存，2 个机型共用一份缓存
       - name: 保存 ccache
-        if: always() && matrix.model == 'xg-040g-md'
+        if: success()
         uses: actions/cache/save@v4
         with:
           path: cache/ccache
