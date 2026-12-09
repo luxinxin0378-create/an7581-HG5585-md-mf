@@ -112,7 +112,7 @@ jobs:
 
       # 只让一个机型保存，避免 5 份重复缓存撑爆 10GB 限额；公共产物由它攒齐
       - name: 保存 ccache
-        if: always() && matrix.model == 'hg5585f-ct'
+        if: success()
         uses: actions/cache/save@v4
         with:
           path: cache/ccache
