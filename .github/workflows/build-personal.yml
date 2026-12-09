@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write          # 清理旧 ccache 缓存所需
 
 # 独立并发组，与正式版/优化版互不排队、互不取消
 concurrency:
@@ -79,19 +80,20 @@ jobs:
           restore-keys: |
             dl-
 
-      - name: 恢复编译缓存（ccache，personal 独立前缀）
-        uses: actions/cache@v4
+      # 缓存改造：restore/save 分离 + 每次唯一 key；与正式版共用 ccache- 前缀命中公共产物
+      - name: 恢复编译缓存（ccache）
+        uses: actions/cache/restore@v4
         with:
           path: cache/ccache
-          key: ccache-personal-${{ matrix.model }}-${{ hashFiles('extra/**') }}
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-personal-${{ matrix.model }}-
+            ccache-
 
       - name: 限制 ccache 体积
         run: |
           export CCACHE_DIR="$PWD/cache/ccache"
           mkdir -p "$CCACHE_DIR"
-          ccache -M 2G >/dev/null 2>&1 || true
+          ccache -M 5G >/dev/null 2>&1 || true
           ccache -s 2>/dev/null | head -10 || true
 
       - name: 准备源码 / feeds / 定制 / 配置
@@ -99,6 +101,14 @@ jobs:
 
       - name: 下载并编译
         run: bash extra/build-extra.sh "${{ matrix.model }}" "${{ matrix.profile }}" "${{ matrix.subtarget }}"
+
+      # 只让一个机型保存，2 个机型共用一份缓存
+      - name: 保存 ccache
+        if: always() && matrix.model == 'xg-040g-md'
+        uses: actions/cache/save@v4
+        with:
+          path: cache/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: 上传固件
         uses: actions/upload-artifact@v4
@@ -116,6 +126,24 @@ jobs:
           path: build-${{ matrix.model }}.log
           if-no-files-found: ignore
           retention-days: 30
+
+  # 旧缓存清理：三个 workflow 共用 ccache- 前缀，统一只保留最近 1 份
+  cache-cleanup:
+    name: 清理过期 ccache 缓存
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 删除旧缓存（保留最近 1 份）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/caches --paginate \
+            --jq '.actions_caches[] | select(.key | startswith("ccache-")) | [.id, .created_at] | @tsv' \
+            | sort -k2 | head -n -1 | cut -f1 \
+            | while read -r id; do
+                [ -n "$id" ] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" >/dev/null 2>&1 || true
+              done
 
   publish:
     name: 汇总发布到 Release
