@@ -1,6 +1,5 @@
 name: 构建 an7581 五机型固件
 
-# 推送到 main 自动开始构建；也可在 Actions 页面手动触发
 on:
   push:
     branches: [main]
@@ -49,6 +48,25 @@ jobs:
     steps:
       - name: 检出本仓库（配置与脚本）
         uses: actions/checkout@v4
+
+      # 海外 runner 访问国内 koolcenter 偶发超时（2026-12-09 构建因此中断）。
+      # 运行时加固：换 HTTPS 的 fw20 CDN 节点 + curl 重试 5 次，消除偶发失败。
+      - name: 加固 ddnsto 下载（HTTPS + 重试）
+        run: |
+          python3 - <<'PY'
+          p = "scripts/prepare.sh"
+          s = open(p, encoding="utf-8").read()
+          old_base = 'DDNSTO_BASE="http://fw.koolcenter.com/binary/ddnsto/openwrt"'
+          new_base = 'DDNSTO_BASE="https://fw20.koolcenter.com/binary/ddnsto/openwrt"'
+          old_curl = 'curl -fsSLk "$DDNSTO_BASE/$f" -o "$SRC/files/root/$fn"'
+          new_curl = 'curl -fsSLk --retry 5 --retry-delay 3 --connect-timeout 20 --max-time 180 "$DDNSTO_BASE/$f" -o "$SRC/files/root/$fn"'
+          if old_base not in s or old_curl not in s:
+            raise SystemExit("::error::ddnsto 加固补丁未匹配，prepare.sh 结构已变")
+          s = s.replace(old_base, new_base).replace(old_curl, new_curl)
+          open(p, "w", encoding="utf-8").write(s)
+          print("ddnsto 下载已加固：fw20 HTTPS + 5 次重试")
+          PY
+          grep -n 'DDNSTO_BASE' scripts/prepare.sh | head -3
 
       - name: 释放磁盘空间
         run: |
