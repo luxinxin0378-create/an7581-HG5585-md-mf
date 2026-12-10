@@ -28,8 +28,11 @@ endg(){ echo "::endgroup::"; }
 # ---------------------------------------------------------------
 # 1) 主源码
 # ---------------------------------------------------------------
-group "克隆 pbs05/ponwrt"
-git clone --depth 1 https://github.com/pbs05/ponwrt.git "$SRC"
+# 2026-12-10：切到 qwe-qaq/ponwrt。该 fork 在 pbs05 基线上加入 AN7581 + MT7916
+# 的 WED/NPU 硬件加速（内核 990-02 补丁、mt76 130~141、DTS 与 NPU 固件）。
+# HG5585F 板载 MT7916D，seed.config 需打开 WiFi 包才能真正启用加速。
+group "克隆 qwe-qaq/ponwrt（含 MT7916 WED/NPU 硬件加速）"
+git clone --depth 1 https://github.com/qwe-qaq/ponwrt.git "$SRC"
 cd "$SRC"
 
 # 出厂默认 LAN IP 写进配置生成器（不使用 uci-defaults）：
